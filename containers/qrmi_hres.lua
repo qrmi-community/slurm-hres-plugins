@@ -282,8 +282,11 @@ local function user_name(uid)
     return line and line:match("^([^:]+):") or nil
 end
 
-local function user_config_path(config, uid)
-    local name = user_name(uid)
+-- name: the job's user name from Slurm (job.user_name), when known.
+-- Without it (Slurm could not tell, or no job is at hand) the name is
+-- looked up with getent.
+local function user_config_path(config, uid, name)
+    name = name or user_name(uid)
     if not name then
         return nil, "no passwd entry for uid " .. tostring(uid)
     end
@@ -489,12 +492,12 @@ end
 
 -- Returns a table of the user's allowed keys, or nil and a message that
 -- never contains any part of the file.
-local function load_user_env(config, hres_name, uid, scratch)
+local function load_user_env(config, hres_name, uid, scratch, name)
     local def, err = resource_def(config, hres_name)
     if not def then
         return nil, err
     end
-    local path, perr = user_config_path(config, uid)
+    local path, perr = user_config_path(config, uid, name)
     if not path then
         return nil, perr
     end
@@ -982,7 +985,8 @@ function hres_controller_job_async_prerun(ctx, job, prep)
     local user_env
     if user_creds_on(ctx.config, def) then
         local uerr
-        user_env, uerr = load_user_env(ctx.config, ctx.name, job.user_id, state_path(ctx.config, "tmp", key))
+        user_env, uerr =
+            load_user_env(ctx.config, ctx.name, job.user_id, state_path(ctx.config, "tmp", key), job.user_name)
         local fpath = credfail_path(ctx.config, ctx.name, job.user_id)
         if not user_env then
             log_err("JobId=%d %s: user credentials: %s", job.job_id, ctx.name, uerr)
@@ -1077,47 +1081,29 @@ local function job_env_dir(config, job)
 end
 
 -- The job's time limit in seconds, as spank_qrmi passes it in
--- <name>_QRMI_JOB_TIMEOUT_SECONDS. hres_job_t has no time limit, so ask
--- slurmctld once per job and node, as spank_qrmi did with
--- slurm_load_job(). UNLIMITED becomes 4294967295 (UINT32_MAX), as in
--- spank_qrmi. Returns nil if the limit cannot be read.
+-- <name>_QRMI_JOB_TIMEOUT_SECONDS: the time left until job.end_time, the
+-- job's expected end as of its start, which node_job_prolog gets from the
+-- job credential. A job without a time limit ends 365 days after its start
+-- (job_end_time_reset() in slurmctld's job_mgr.c); the node prolog runs a
+-- little after the start, so up to a day less than that is taken as no
+-- limit and becomes 4294967295 (UINT32_MAX), as UNLIMITED in spank_qrmi.
+-- Returns nil if end_time is missing or past.
 local UINT32_MAX = 4294967295
-local timeout_cache = {}
+local YEAR = 365 * 86400
 
-local function parse_time_limit(s)
-    if s == "UNLIMITED" then
+local function job_timeout_seconds(job)
+    local end_time = tonumber(job.end_time)
+    if not end_time or end_time <= 0 then
+        return nil, "no end_time"
+    end
+    local secs = end_time - os.time()
+    if secs <= 0 then
+        return nil, "end_time " .. end_time .. " has passed"
+    end
+    if secs > YEAR - 86400 and secs <= YEAR then
         return UINT32_MAX
     end
-    local d, h, m, sec = s:match("^(%d+)%-(%d+):(%d+):(%d+)$")
-    if not d then
-        d = 0
-        h, m, sec = s:match("^(%d+):(%d+):(%d+)$")
-    end
-    if not h then
-        h = 0
-        m, sec = s:match("^(%d+):(%d+)$")
-    end
-    if not m then
-        return nil
-    end
-    return ((tonumber(d) * 24 + tonumber(h)) * 60 + tonumber(m)) * 60 + tonumber(sec)
-end
-
-local function job_timeout_seconds(job_id)
-    if timeout_cache[job_id] then
-        return timeout_cache[job_id]
-    end
-    local p = io.popen(string.format("scontrol -o show job %d 2>/dev/null", job_id))
-    local out = p and p:read("*a") or ""
-    if p then
-        p:close()
-    end
-    local limit = out:match("%f[%S]TimeLimit=(%S+)")
-    local secs = limit and parse_time_limit(limit)
-    if secs then
-        timeout_cache = { [job_id] = secs }
-    end
-    return secs, limit
+    return secs
 end
 
 -- Same variables as spank_qrmi, one file per resource:
@@ -1164,16 +1150,16 @@ function hres_node_job_prolog(prep, job)
         string.format("%s_QRMI_JOB_ACQUISITION_TOKEN=%s", name, prep.payload),
         string.format("%s_QRMI_JOB_QPU_SLOTS=%d", name, requested_slots(prep)),
     }
-    local timeout, limit = job_timeout_seconds(job.job_id)
+    local timeout, why = job_timeout_seconds(job)
     if timeout then
         lines[#lines + 1] = string.format("%s_QRMI_JOB_TIMEOUT_SECONDS=%d", name, timeout)
     else
         -- Not fatal: a failed node prolog would drain the node.
         log_err(
-            "JobId=%d %s: cannot read the time limit (%s); %s_QRMI_JOB_TIMEOUT_SECONDS not set",
+            "JobId=%d %s: cannot get the time limit (%s); %s_QRMI_JOB_TIMEOUT_SECONDS not set",
             job.job_id,
             name,
-            tostring(limit),
+            why,
             name
         )
     end
@@ -1191,7 +1177,7 @@ function hres_node_job_prolog(prep, job)
         [string.format("%s/%s.type", dir, name)] = tostring(def.type) .. "\n",
     }
     if user_creds_on(prep.config, def) then
-        local upath = user_config_path(prep.config, job.user_id)
+        local upath = user_config_path(prep.config, job.user_id, job.user_name)
         local allowed = user_keys(prep.config, def)
         if upath then
             files[string.format("%s/%s.user", dir, name)] = upath .. "\n" .. table.concat(allowed, ",") .. "\n"
