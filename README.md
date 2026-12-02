@@ -459,7 +459,7 @@ QRMI_JOB_ID, QRMI_JOB_UID
 
 `<qpu>_QRMI_JOB_QPU_SLOTS` is the count the job requested for that resource (`--resources=ibm_kingston:2` → `ibm_kingston_QRMI_JOB_QPU_SLOTS=2`; 1 when no count is given), so each QRMI resource can read its own. QRMI cannot read Slurm's own `SLURM_JOB_LICENSES`, as it does not depend on a resource manager. spank_qrmi does not set it yet.
 
-`<qpu>_QRMI_JOB_TIMEOUT_SECONDS` is the time left until the job's expected end (`job.end_time`, from the job credential) when the node prolog runs, so it is a few seconds below `--time`. A job without a time limit has an expected end one year after its start, which becomes 4294967295, as `UNLIMITED` in spank_qrmi. spank_qrmi read the limit with `slurm_load_job()`; before Slurm 26.11 passed `end_time` to HRES callbacks, the plugin ran `scontrol show job` on every node for it.
+`<qpu>_QRMI_JOB_TIMEOUT_SECONDS` is the time left until the job's expected end (`job.end_time`, from the job credential) when the node prolog runs. On the container cluster it equals `--time` (`--time=30:00` → 1800). A job without a time limit has an expected end one year after its start, which becomes 4294967295, as `UNLIMITED` in spank_qrmi. spank_qrmi read the limit with `slurm_load_job()`; before Slurm 26.11 passed `end_time` to HRES callbacks, the plugin ran `scontrol show job` on every node for it.
 
 The TaskProlog that exports these variables is set in slurm.conf ([0.1, step 5](#01-prepare-the-cluster-admin-once)).
 
@@ -467,7 +467,7 @@ The TaskProlog that exports these variables is set in slurm.conf ([0.1, step 5](
 
 Implemented and verified on the cluster on 2026-10-24 (steps in [0.2](#02-add-a-user-admin-once-per-user) and [0.3](#03-register-your-api-key-the-user)). Before this, the site's API key was written into every job's `.env`, as with spank_qrmi. The other options considered were the site key on the controller with the user's key only in the job, a root-owned key store filled by a registration command, and acquiring on the node; per-user files were chosen because users manage their keys themselves and the controller can still acquire and release with them.
 
-- Each user keeps their API key in a file in the same format as `qrmi_config.json` (`user_config`, default `/shared/qrmi/<user>/config.json`; `/qrmi-creds/<user>/config.json` on the container cluster), and edits or replaces it themselves. The user name in the path comes from Slurm (`job.user_name`); the plugin looks it up with `getent passwd` only when Slurm has none, and when maintenance retries a release with the user's file.
+- Each user keeps their API key in a file in the same format as `qrmi_config.json` (`user_config`, default `/shared/qrmi/<user>/config.json`; `/qrmi-creds/<user>/config.json` on the container cluster), and edits or replaces it themselves. The user name in the path comes from Slurm (`job.user_name`) when Slurm knows it: on the nodes, and on the controller with `AuthType=auth/slurm`. With `auth/munge`, slurmctld does not know the name when async_prerun runs, so the plugin looks it up there with `getent passwd`, as it also does when maintenance retries a release with the user's file.
 - The admin creates the directory once with `qrmi_user_dir.sh <user>` (`<user>:slurm 2750`). Only the user, SlurmUser (and root) can read the file.
 - Only the keys in an allowlist (`user_keys`, by default `*_IAM_APIKEY` and `*_SERVICE_CRN`) are taken from the user's file; endpoints and everything else always come from the site. The site key is used only for status() and never reaches jobs or nodes.
 - For `ibm-quantum-system`, `IAM_APIKEY` and `SERVICE_CRN` are required when a handle is created, so the site still needs its own key in `qrmi_config.json` for status().
@@ -536,7 +536,7 @@ Notes:
 | Per-user credentials (`/qrmi-creds/<user>/config.json`, `user:slurm 640`) | ✅ acquire with the user's key → job runs → release with the user's key at the next maintenance. `release/` and `creds/` empty afterwards |
 | Wrong API key | ✅ (2026-10-26) Held; `squeue` shows `hres_qrmi: ibm_kingston credentials: the backend rejected the API key in the user's file`. The first version requeued in a loop |
 | Unreadable file (`chmod 600`) | ✅ (2026-10-26) Held after one requeue (about 3 minutes); `squeue` shows `... /qrmi-creds/user/config.json is missing or not readable by SlurmUser`. Fixed on the way: the reader exited with status 1 under bash as `sh`, so the message first read `cannot be read (exit 1)` |
-| `<qpu>_QRMI_JOB_TIMEOUT_SECONDS` | ✅ (2026-10-26, with `scontrol show job`) `--time=30:00` → 1800, `--time=01:00:00` → 3600, no `--time` → the partition's limit (432000 = 5 days). To check again with `job.end_time`: a few seconds below these values |
+| `<qpu>_QRMI_JOB_TIMEOUT_SECONDS` | ✅ (2026-10-26, with `scontrol show job`) `--time=30:00` → 1800, `--time=01:00:00` → 3600, no `--time` → the partition's limit (432000 = 5 days). ✅ (2026-12-02, with `job.end_time`) `--time=30:00` → 1800 |
 | `type` mismatch (user file `ibm-quantum-system`, site `ibm-quantum-compute-service`) | ✅ Pending (the log said the key was missing). Now reported as a type mismatch (checked with mocks) |
 | File on a bind mount (macOS host) | ❌ chown has no effect, so the owner check fails → moved to a named volume |
 
