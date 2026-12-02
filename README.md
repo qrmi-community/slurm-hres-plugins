@@ -461,7 +461,7 @@ QRMI_JOB_ID, QRMI_JOB_UID
 
 `<qpu>_QRMI_JOB_TIMEOUT_SECONDS` is the time left until the job's expected end (`job.end_time`, from the job credential) when the node prolog runs. On the container cluster it equals `--time` (`--time=30:00` → 1800). A job without a time limit has an expected end one year after its start, which becomes 4294967295, as `UNLIMITED` in spank_qrmi. spank_qrmi read the limit with `slurm_load_job()`; before Slurm 26.11 passed `end_time` to HRES callbacks, the plugin ran `scontrol show job` on every node for it.
 
-The TaskProlog that exports these variables is set in slurm.conf ([0.1, step 5](#01-prepare-the-cluster-admin-once)).
+The TaskProlog that exports these variables is set in slurm.conf ([0.1, step 5](#01-prepare-the-cluster-admin-once)). Keep slurmd below debug level, or the values end up in slurmd.log ([8.2](#82-other)).
 
 ### 5.8 Per-user credentials
 
@@ -584,6 +584,7 @@ Plan: option 1 for now, option 2 longer term (to be proposed to QRMI). **Which S
 - Pasqal Local: `acquire()` and `release()` run on slurmctld as SlurmUser (UID 990 in the containers), and Warden lets only the users in its `api.admin_users` open and revoke sessions for other users. Add SlurmUser's UID there, e.g. `admin_users: ["0", "990"]`. If Warden refuses the session (401 or 403), the job is held with Warden's answer as its reason, as for a credential failure; a MUNGE error keeps the user's jobs pending for `cred_retry` seconds instead.
 - For more information about the Pasqal provider, please also refer to [this documentation](./docs/providers/pasqal/README.md).
 - HRES as a whole is still beta, so the configuration format may change.
+- slurmstepd logs every variable a TaskProlog exports, with its value, at debug level (`export name:...:val:...:` in `src/slurmd/slurmstepd/task.c`). With slurmd at debug or higher (`SlurmdDebug=debug`, or `-vv` on the command line), the token and the user's API key are written to slurmd.log on every node the job runs on. Keep `SlurmdDebug` at `info` (the default) or `verbose`. The container cluster starts slurmd without `-v` for this reason; to debug slurmd, raise `SlurmdDebug` in slurm.conf, run `scontrol reconfigure`, and lower it again afterwards. If slurmd ran at debug with real keys, remove those logs or replace the keys.
 - Jobs submitted with `podman exec login` run as root (uid=0). Use `-u user` to submit as a regular user when checking permissions.
 
 ---

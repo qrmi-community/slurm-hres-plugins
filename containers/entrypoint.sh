@@ -79,7 +79,9 @@ then
     echo "-- slurmctld is now active ..."
 
     echo "---> Starting the Slurm Node Daemon (slurmd) ..."
-    exec /usr/sbin/slurmd -Dvvv
+    # No -v: at debug level slurmstepd logs every variable the TaskProlog
+    # exports, including the token and the user's API key (README 8.2).
+    exec /usr/sbin/slurmd -D
 fi
 
 if [ "$1" = "slurmrestd" ]
