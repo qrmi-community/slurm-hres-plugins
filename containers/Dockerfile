@@ -41,6 +41,7 @@ RUN set -ex \
        net-tools \
        openblas-devel \
        jq \
+       yq \
        iputils \
        net-tools \
        libyaml-devel \
