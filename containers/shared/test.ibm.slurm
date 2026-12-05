@@ -1,6 +1,6 @@
 #!/bin/bash
 
-#SBATCH --job-name=hres-sampler
+#SBATCH --job-name=hres-ibm-example
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
 #SBATCH --resources=ibm_kingston:1
@@ -13,4 +13,4 @@ echo "Current working directory is `pwd`"
 
 # Your script goes here
 source /shared/pyenv/bin/activate
-srun python /shared/sampler.py
+srun python /shared/qrmi/examples/qiskit_primitives/ibm/sampler.py
