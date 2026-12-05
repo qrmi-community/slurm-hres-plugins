@@ -28,7 +28,7 @@ S3 needs five values. The site file holds `QRMI_IBM_QS_S3_ENDPOINT`, `QRMI_IBM_Q
 
 ## /etc/slurm/resources.yaml
 
-`user_keys` adds the S3 keys to the default (API key and service CRN), so each user brings their own S3 access. `user_required` lists all four: a user file without one of them holds the job with the missing key as its reason, before the job runs, instead of failing later in the job.
+`user_keys` adds the S3 keys to the default (API key and service CRN), so each user brings their own S3 access. `user_required` lists all four, which is also its default: a user file without one of them holds the job with the missing key as its reason, before the job runs, instead of failing later in the job.
 
 ```yaml
 - resource: test_heron          # must be the first key; = backend name
@@ -45,7 +45,7 @@ S3 needs five values. The site file holds `QRMI_IBM_QS_S3_ENDPOINT`, `QRMI_IBM_Q
         value: /qrmi-creds/%u/config.json
       - name: user_keys         # default: IAM_APIKEY,SERVICE_CRN; add the S3 keys
         value: QRMI_IBM_QS_IAM_APIKEY,QRMI_IBM_QS_SERVICE_CRN,QRMI_IBM_QS_AWS_ACCESS_KEY_ID,QRMI_IBM_QS_AWS_SECRET_ACCESS_KEY
-      - name: user_required     # missing ones hold the job before it starts
+      - name: user_required     # missing ones hold the job; default: all of user_keys
         value: QRMI_IBM_QS_IAM_APIKEY,QRMI_IBM_QS_SERVICE_CRN,QRMI_IBM_QS_AWS_ACCESS_KEY_ID,QRMI_IBM_QS_AWS_SECRET_ACCESS_KEY
     maintenance_cycle: 10       # also performs deferred releases; keep it short
     maintenance_timeout: 10     # seconds before a slow call is logged; default 3
