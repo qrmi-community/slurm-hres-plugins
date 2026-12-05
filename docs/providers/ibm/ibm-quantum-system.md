@@ -41,7 +41,7 @@ S3 needs five values. The site file holds `QRMI_IBM_QS_S3_ENDPOINT`, `QRMI_IBM_Q
         value: /etc/slurm/qrmi_hres.lua  # for 1st test /etc/slurm/hres_trace.lua
       - name: qrmi_config       # QRMI resource definitions (controller + nodes)
         value: /etc/slurm/qrmi_config.json
-      - name: user_config.      # default /shared/qrmi/%u/config.json
+      - name: user_config       # default /shared/qrmi/%u/config.json
         value: /qrmi-creds/%u/config.json
       - name: user_keys         # default: IAM_APIKEY,SERVICE_CRN; add the S3 keys
         value: QRMI_IBM_QS_IAM_APIKEY,QRMI_IBM_QS_SERVICE_CRN,QRMI_IBM_QS_AWS_ACCESS_KEY_ID,QRMI_IBM_QS_AWS_SECRET_ACCESS_KEY
