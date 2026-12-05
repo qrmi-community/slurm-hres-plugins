@@ -45,6 +45,8 @@
         value: /qrmi-creds/%u/config.json
       # - name: user_keys         # keys taken from the user's file
       #   value: QRMI_IBM_QS_IAM_APIKEY,QRMI_IBM_QS_SERVICE_CRN
+      # - name: user_required     # must be in the user's file; default: all of
+      #   value: QRMI_IBM_QS_IAM_APIKEY  # user_keys. Others fall back to the site's
       # - name: cred_fail         # hold (default): hold the job, cause in squeue
       #   value: hold             # pend: keep jobs pending for cred_retry seconds
       # - name: cred_retry        # seconds a user's jobs wait after a bad file

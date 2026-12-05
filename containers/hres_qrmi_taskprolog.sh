@@ -31,6 +31,8 @@
 # exports the user's own keys, read here as the user from the file named in
 # <qpu>.user (line 1: path, line 2: comma-separated keys), e.g.
 #   ibm_kingston_QRMI_IBM_QS_IAM_APIKEY, ibm_kingston_QRMI_IBM_QS_SERVICE_CRN
+# They are printed after <qpu>.env, so the user's value of an optional key
+# (in user_keys, not in user_required) replaces the site's value there.
 # Needs jq, or python3 as a fallback.
 #
 # slurm.conf:  TaskProlog=/etc/slurm/hres_qrmi_taskprolog.sh

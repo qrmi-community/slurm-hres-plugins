@@ -23,7 +23,7 @@ All variable names for `ibm-quantum-compute-service` start with `QRMI_IBM_QCS_`.
 
 ## /etc/slurm/resources.yaml
 
-`user_keys` adds the S3 keys to the default (API key and service CRN), so each user brings their own S3 access. `user_required` lists all four: a user file without one of them holds the job with the missing key as its reason, before the job runs, instead of failing later in the job.
+`user_keys` is the default for this type (API key and service CRN). Both are required (the default for `user_required`): a user file without one of them holds the job with the missing key as its reason, before the job runs, instead of failing later in the job. To run jobs on the site's service instance unless a user sets their own, set `user_required` to `QRMI_IBM_QCS_IAM_APIKEY` only: the CRN is then optional and falls back to the site's.
 
 ```yaml
 - resource: ibm_chicago         # must be the first key; = backend name
@@ -38,9 +38,9 @@ All variable names for `ibm-quantum-compute-service` start with `QRMI_IBM_QCS_`.
         value: /etc/slurm/qrmi_config.json
       - name: user_config       # default /shared/qrmi/%u/config.json
         value: /qrmi-creds/%u/config.json
-      - name: user_keys         # default: IAM_APIKEY,SERVICE_CRN; add the S3 keys
+      - name: user_keys         # keys taken from the user's file (the default for this type)
         value: QRMI_IBM_QCS_IAM_APIKEY,QRMI_IBM_QCS_SERVICE_CRN
-      - name: user_required     # missing ones hold the job before it starts
+      - name: user_required     # missing ones hold the job; default: all of user_keys
         value: QRMI_IBM_QCS_IAM_APIKEY,QRMI_IBM_QCS_SERVICE_CRN
     maintenance_cycle: 10       # also performs deferred releases; keep it short
     maintenance_timeout: 10     # seconds before a slow call is logged; default 3

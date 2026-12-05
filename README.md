@@ -92,7 +92,7 @@ volumes:
 > [!NOTE]
 > A bind mount of a macOS host directory (such as `/shared`) does not work. chown has no effect there and every file looks owned by root, so the owner check fails. Use a named volume. On a real cluster, a shared file system such as Lustre, GPFS or NFS works, as long as POSIX owners and permissions are enforced.
 
-**3. Prepare `qrmi_config.json` (the site definitions).** Write `name`, `type`, the endpoints and the other settings of each backend. Every QRMI call starts from this file: status(), acquire() and release() on the controller, and the job's environment, which node_job_prolog writes on the nodes. With per-user credentials ([5.8](#58-per-user-credentials)), only the keys in `user_keys` (by default the API key and the service CRN) are replaced by the user's own values; the endpoints, S3 and everything else always come from this file. The site's API key is then used only for status() in maintenance and never reaches jobs or nodes. The file is needed on the controller and on every node, at the same path.
+**3. Prepare `qrmi_config.json` (the site definitions).** Write `name`, `type`, the endpoints and the other settings of each backend. Every QRMI call starts from this file: status(), acquire() and release() on the controller, and the job's environment, which node_job_prolog writes on the nodes. With per-user credentials ([5.8](#58-per-user-credentials)), the keys in `user_keys` (by default the API key and the service CRN) come from the user's file: those in `user_required` (by default all of them) always, the others when the user sets them and from this file otherwise. The endpoints and everything else always come from this file. The site's API key is then used only for status() in maintenance and never reaches jobs or nodes. The file is needed on the controller and on every node, at the same path.
 
 ```bash
 cp /etc/slurm/qrmi_config.json.example /etc/slurm/qrmi_config.json
@@ -128,7 +128,7 @@ TaskProlog=/etc/slurm/hres_qrmi_taskprolog.sh
 
 ```
 hres_qrmi: ibm_kingston: QRMI resource ibm_kingston type=ibm-quantum-compute-service release=deferred
-  user_credentials=required user_keys=QRMI_IBM_QCS_IAM_APIKEY,QRMI_IBM_QCS_SERVICE_CRN required=QRMI_IBM_QCS_IAM_APIKEY
+  user_credentials=required user_keys=QRMI_IBM_QCS_IAM_APIKEY,QRMI_IBM_QCS_SERVICE_CRN required=QRMI_IBM_QCS_IAM_APIKEY,QRMI_IBM_QCS_SERVICE_CRN
 ```
 
 The `type=` and `user_keys=` values are what users need for [step 0.3](#03-register-your-api-key-the-user).
@@ -353,7 +353,7 @@ The Lua scripts must be at the same path on the controller and every node, **own
 | `user_credentials` | `required` | `required`: per-user credentials ([5.8](#58-per-user-credentials)) for types with user keys (`user_keys`, or the type's default); `pasqal-local` and `pasqal-cloud` have none (Pasqal Local: Warden identifies the job's user by MUNGE; Pasqal Cloud: the job reads the user's Pasqal config file, see [8.2](#82-other)), so they need no user file. `off`: the site key for every job (as spank_qrmi) |
 | `user_config` | `/shared/qrmi/%u/config.json` | Path of the user's file. `%u` = user name, `%U` = uid |
 | `user_keys` | Per-type default | Keys taken from the user's file (comma-separated). By default the API key and the service CRN |
-| `user_required` | The `user_keys` ending in `APIKEY` or `AUTH_TOKEN` | Keys that must be in the user's file |
+| `user_required` | All of `user_keys` | Keys that must be in the user's file; their site values are never used for jobs. A `user_keys` entry not listed here is optional: the user's value if the file has one, the site's otherwise. Keep every secret here |
 | `cred_retry` | `300` | Seconds a credential failure is remembered: within it, the next pre-run of the user's jobs holds them (`hold`) or keeps them pending (`pend`) |
 | `cred_fail` | `hold` | After a credential failure: `hold` holds the job with the cause as its reason (shown by `squeue`); `pend` keeps the user's jobs pending (reason `Resources`) for `cred_retry` seconds |
 | `release_give_up` | `86400` | Seconds after the first failed release after which a release that keeps failing is dropped (and logged) |
@@ -469,7 +469,8 @@ Implemented and verified on the cluster on 2026-10-24 (steps in [0.2](#02-add-a-
 
 - Each user keeps their API key in a file in the same format as `qrmi_config.json` (`user_config`, default `/shared/qrmi/<user>/config.json`; `/qrmi-creds/<user>/config.json` on the container cluster), and edits or replaces it themselves. The user name in the path comes from Slurm (`job.user_name`) when Slurm knows it: on the nodes, and on the controller with `AuthType=auth/slurm`. With `auth/munge`, slurmctld does not know the name when async_prerun runs, so the plugin looks it up there with `getent passwd`, as it also does when maintenance retries a release with the user's file.
 - The admin creates the directory once with `qrmi_user_dir.sh <user>` (`<user>:slurm 2750`). Only the user, SlurmUser (and root) can read the file.
-- Only the keys in an allowlist (`user_keys`, by default `*_IAM_APIKEY` and `*_SERVICE_CRN`) are taken from the user's file; endpoints and everything else always come from the site. The site key is used only for status() and never reaches jobs or nodes.
+- Only the keys in an allowlist (`user_keys`, by default `*_IAM_APIKEY` and `*_SERVICE_CRN`) are taken from the user's file; endpoints and everything else always come from the site. The keys in `user_required` (by default all of `user_keys`) must be in the file, and their site values never reach jobs or nodes: the site key is used only for status().
+- A key in `user_keys` but not in `user_required` is optional: the user's value if the file has one, the site's otherwise. For example, `user_required=QRMI_IBM_QCS_IAM_APIKEY` runs every job on the site's service instance unless the user sets their own `QRMI_IBM_QCS_SERVICE_CRN`. Keep every secret in `user_required`, or the site's value reaches jobs when a user leaves it out.
 - For `ibm-quantum-system`, `IAM_APIKEY` and `SERVICE_CRN` are required when a handle is created, so the site still needs its own key in `qrmi_config.json` for status().
 - The `type` in the user's file must match the site definition. QRMI drops keys that do not belong to the type, so a mismatch is reported as such.
 - The file is read in async_prerun (outside the job lock), through an open file descriptor that is checked: symlinks, the wrong owner and group/other-writable files are refused. Its content is never logged.
