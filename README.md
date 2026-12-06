@@ -186,6 +186,7 @@ chmod 640 /qrmi-creds/$(id -un)/config.json
 - `name` and `type` must match the site definition. With a different type QRMI drops the keys, so the plugin reports an error.
 - Key names follow the type: `QRMI_IBM_QCS_*` for `ibm-quantum-compute-service`, `QRMI_IBM_QS_*` for `ibm-quantum-system`.
 - Only the allowed keys are used (by default the API key and the service CRN). Endpoints and other entries are ignored; the site values are used.
+- By default every allowed key must be in your file; a job is held if one is missing. The admin may make some keys optional (`user_required`, e.g. the service CRN): the site's value is then used unless you set your own.
 - Owner: you. Group: slurm. Mode: 640. No symbolic links. With 600, SlurmUser cannot read the file.
 
 **Check the structure without showing the keys**
