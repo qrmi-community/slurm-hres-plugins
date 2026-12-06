@@ -14,7 +14,7 @@ All variable names for `alice-bob-felis` start with `QRMI_AB_FELIS_`. A name wit
       "type": "alice-bob-felis",
       "environment": {
         "QRMI_AB_FELIS_BASE_ENDPOINT": "<Alice & Bob Felis API endpoint for this site>",
-        "QRMI_AB_FELIS_API_KEY": "<IAM endpoint for this site>"
+        "QRMI_AB_FELIS_API_KEY": "<Alice & Bob API key used to check each backend's status>"
       }
     },
 ```
@@ -59,7 +59,7 @@ One file per user, in the same format as `qrmi_config.json`. Only the keys in `u
       "name": "ab_emu_1q_lescanne_2020",
       "type": "alice-bob-felis",
       "environment": {
-        "QRMI_AB_FELIS_API_KEY": "<IAM API key for this user>"
+        "QRMI_AB_FELIS_API_KEY": "<Alice & Bob API key used to check each backend's status>"
       }
     }
   ]
