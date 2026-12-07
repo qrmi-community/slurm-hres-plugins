@@ -23,7 +23,7 @@ One entry of the `resources` array:
 
 The Slurm resource and the QRMI resource have different names here: users request `garnet` (`--resources=garnet`), and `qrmi_resource` maps it to the QRMI resource `garnet_mock`. `qrmi_config.json` and each user's file use the QRMI name, `garnet_mock`.
 
-The plugin has no default user keys for IQM, so `user_keys` and `user_required` must be set. `QRMI_IQM_ISA_TOKEN` is the only one: QRMI needs it to create the resource, so a user file without it holds the job with the missing key as its reason.
+The plugin has no default user keys for IQM, so `user_keys` must be set. `QRMI_IQM_ISA_TOKEN` is the only one, and it is required (the default for `user_required`): QRMI needs it to create the resource, so a user file without it holds the job with the missing key as its reason.
 
 ```yaml
 - resource: garnet              # must be the first key; what users request
@@ -38,11 +38,11 @@ The plugin has no default user keys for IQM, so `user_keys` and `user_required` 
         value: /etc/slurm/qrmi_config.json
       - name: qrmi_resource     # QRMI name, default = this resource name
         value: garnet_mock
-      - name: user_config.      # default /shared/qrmi/%u/config.json
+      - name: user_config       # default /shared/qrmi/%u/config.json
         value: /qrmi-creds/%u/config.json
       - name: user_keys         # keys taken from the user's file
         value: QRMI_IQM_ISA_TOKEN
-      - name: user_required     # missing ones hold the job before it starts
+      - name: user_required     # missing ones hold the job; default: all of user_keys
         value: QRMI_IQM_ISA_TOKEN
     maintenance_cycle: 10       # also performs deferred releases; keep it short
     maintenance_timeout: 10     # seconds before a slow call is logged; default 3

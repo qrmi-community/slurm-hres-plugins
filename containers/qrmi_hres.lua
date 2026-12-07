@@ -66,9 +66,13 @@ User credentials (user_credentials = "required", the default)
   * Only the keys in user_keys are taken from the user's file; everything
     else (endpoints, S3, ...) always comes from the site's qrmi_config.json.
     A user can therefore never redirect the site key to another endpoint.
-  * The keys in user_required must be present, otherwise the job is not
-    started. The site's values of user_keys are never used for jobs and
-    never reach the nodes; the site key is only used for status().
+  * The keys in user_required (by default all of user_keys) must be in the
+    user's file, otherwise the job is not started. Their site values are
+    never used for jobs and never reach the nodes; the site key is only
+    used for status(). Keep every secret in user_required.
+  * The other user_keys are optional: the user's value if the file has
+    one, the site's value otherwise (e.g. the service CRN). An empty value
+    ("") counts as not set.
   * The file is read in async_prerun (not under the job lock) through an
     open file descriptor: it must be a regular file, not a symlink, owned
     by the job's user and not writable by group or others. Its content is
@@ -113,8 +117,10 @@ plugin config entries (resources.yaml)
                    default /shared/qrmi/%u/config.json
   user_keys        comma-separated keys taken from the user's file,
                    default by resource type (API key and service CRN)
-  user_required    comma-separated keys that must be in the user's file,
-                   default: the user_keys ending in APIKEY or AUTH_TOKEN
+  user_required    comma-separated keys that must be in the user's file
+                   (their site values are never used for jobs), default:
+                   all of user_keys. A user_keys entry not listed here is
+                   optional and falls back to the site's value.
   cred_retry       seconds to keep a user's jobs pending after their
                    credentials failed, default 300
   cred_fail        what the next pre-run does after a credential failure:
@@ -345,32 +351,44 @@ local function resource_def(config, hres_name)
     return def
 end
 
+-- allowed: the keys taken from the user's file. required: those the file
+-- must have (default: all of allowed); a required key is also allowed.
 local function user_keys(config, def)
     local allowed =
         split_list(config and config.user_keys ~= "" and config.user_keys or USER_KEYS_BY_TYPE[def.type] or "")
     local required
     if config and config.user_required and config.user_required ~= "" then
         required = split_list(config.user_required)
+        local seen = {}
+        for _, k in ipairs(allowed) do
+            seen[k] = true
+        end
+        for _, k in ipairs(required) do
+            if not seen[k] then
+                allowed[#allowed + 1] = k
+                seen[k] = true
+            end
+        end
     else
         required = {}
-        for _, k in ipairs(allowed) do
-            if k:match("APIKEY$") or k:match("AUTH_TOKEN$") then
-                required[#required + 1] = k
-            end
+        for i, k in ipairs(allowed) do
+            required[i] = k
         end
     end
     return allowed, required
 end
 
--- Site environment with every user key removed, then the user's values.
+-- Site environment without the site values of the required user keys,
+-- then the user's values on top. An optional user key the user does not
+-- set keeps the site's value.
 local function merged_env(config, def, user_env)
     local env = {}
     for k, v in pairs(def.environments or {}) do
         env[k] = v
     end
     if user_creds_on(config, def) then
-        local allowed = user_keys(config, def)
-        for _, k in ipairs(allowed) do
+        local _, required = user_keys(config, def)
+        for _, k in ipairs(required) do
             env[k] = nil
         end
         for k, v in pairs(user_env or {}) do
@@ -527,7 +545,7 @@ local function load_user_env(config, hres_name, uid, scratch, name)
             )
     end
     local allowed, required = user_keys(config, def)
-    local env, ignored = {}, {}
+    local env, ignored, empty = {}, {}, {}
     local allow = {}
     for _, k in ipairs(allowed) do
         allow[k] = true
@@ -537,19 +555,29 @@ local function load_user_env(config, hres_name, uid, scratch, name)
             if tostring(v):find("[\r\n]") then
                 return nil, path .. ": " .. k .. " contains a newline"
             end
-            env[k] = v
+            -- An empty value counts as not set, as in the TaskProlog: an
+            -- optional key then keeps the site's value on both sides.
+            if v ~= "" then
+                env[k] = v
+            else
+                empty[#empty + 1] = k
+            end
         else
             ignored[#ignored + 1] = k
         end
     end
     for _, k in ipairs(required) do
         if not env[k] or env[k] == "" then
-            return nil, path .. " lacks " .. k .. " for " .. def.name
+            return nil, path .. " lacks or has an empty " .. k .. " for " .. def.name
         end
     end
     if #ignored > 0 then
         table.sort(ignored)
         log("%s: ignored keys not allowed for users in %s: %s", def.name, path, table.concat(ignored, ","))
+    end
+    if #empty > 0 then
+        table.sort(empty)
+        log("%s: empty keys in %s, the site's values are used: %s", def.name, path, table.concat(empty, ","))
     end
     return env
 end
@@ -1112,8 +1140,10 @@ end
 -- and <name>_QRMI_JOB_QPU_SLOTS (not set by spank_qrmi): the job's count of
 -- the resource (ibm_kingston:2 -> 2).
 -- plus <name>.type for QRMI_JOB_QPU_TYPES. With user credentials the
--- site's values of user_keys are left out, and <name>.user tells the
--- TaskProlog (running as the user) which file and keys to export.
+-- site's values of the required user keys are left out, and <name>.user
+-- tells the TaskProlog (running as the user) which file and keys to
+-- export; it prints them after <name>.env, so the user's value of an
+-- optional key replaces the site's.
 function hres_node_job_prolog(prep, job)
     local def, err = resource_def(prep.config, prep.name)
     if not def then
