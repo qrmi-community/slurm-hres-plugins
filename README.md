@@ -1,7 +1,7 @@
 # QRMI plugin for Slurm HRES
 
-Last updated: 2026-12-06
-Targets: slurm-26-11-0-1, QRMI 0.28.3 (main)
+Last updated: 2026-12-02
+Targets: slurm-26-11-0-1, QRMI 0.28.1 (main)
 
 [![License](https://img.shields.io/github/license/qrmi-community/slurm-hres-plugins.svg?)](./LICENSE)
 [![Current Release](https://img.shields.io/github/release/qrmi-community/slurm-hres-plugins.svg?)](https://github.com/qrmi-community/slurm-hres-plugins/releases)
@@ -230,7 +230,7 @@ Credential problems appear as the job's reason in `squeue` (with `cred_fail=hold
 | `... is writable by group or others` | `chmod 640` |
 | `... is a symbolic link` | Replace it with a regular file |
 | `type of <res> is X, but the site defines it as Y` | Change `type` to the site's value |
-| `... lacks QRMI_..._IAM_APIKEY for <res>` | Check `name` and the key names, which depend on the type (`QRMI_IBM_QS_...` for `ibm-quantum-system`, `QRMI_IBM_QCS_...` for `ibm-quantum-compute-service`) |
+| `... lacks or has an empty QRMI_..._IAM_APIKEY for <res>` | Set the key to a non-empty value. Check `name` and the key names, which depend on the type (`QRMI_IBM_QS_...` for `ibm-quantum-system`, `QRMI_IBM_QCS_...` for `ibm-quantum-compute-service`) |
 | Authentication error at acquire (401, 403, ...) | Wrong API key or CRN |
 | `rejected by the backend: ...` | The backend refused the job's user without a user key (401 or 403), e.g. Warden (Pasqal Local): the user is not in `api.authorized_users`, or SlurmUser is not in `api.admin_users`. The admin fixes the cause. The reason shows the first 200 characters of the answer; slurmctld.log has all of it. A MUNGE error (e.g. Warden has another MUNGE key) is not held: the user's jobs stay pending (`Resources`) for `cred_retry` seconds, then try again |
 
@@ -471,7 +471,7 @@ Implemented and verified on the cluster on 2026-10-24 (steps in [0.2](#02-add-a-
 - Each user keeps their API key in a file in the same format as `qrmi_config.json` (`user_config`, default `/shared/qrmi/<user>/config.json`; `/qrmi-creds/<user>/config.json` on the container cluster), and edits or replaces it themselves. The user name in the path comes from Slurm (`job.user_name`) when Slurm knows it: on the nodes, and on the controller with `AuthType=auth/slurm`. With `auth/munge`, slurmctld does not know the name when async_prerun runs, so the plugin looks it up there with `getent passwd`, as it also does when maintenance retries a release with the user's file.
 - The admin creates the directory once with `qrmi_user_dir.sh <user>` (`<user>:slurm 2750`). Only the user, SlurmUser (and root) can read the file.
 - Only the keys in an allowlist (`user_keys`, by default `*_IAM_APIKEY` and `*_SERVICE_CRN`) are taken from the user's file; endpoints and everything else always come from the site. The keys in `user_required` (by default all of `user_keys`) must be in the file, and their site values never reach jobs or nodes: the site key is used only for status().
-- A key in `user_keys` but not in `user_required` is optional: the user's value if the file has one, the site's otherwise. For example, `user_required=QRMI_IBM_QCS_IAM_APIKEY` runs every job on the site's service instance unless the user sets their own `QRMI_IBM_QCS_SERVICE_CRN`. Keep every secret in `user_required`, or the site's value reaches jobs when a user leaves it out.
+- A key in `user_keys` but not in `user_required` is optional: the user's value if the file has one, the site's otherwise. An empty value (`""`) counts as not set. For example, `user_required=QRMI_IBM_QCS_IAM_APIKEY` runs every job on the site's service instance unless the user sets their own `QRMI_IBM_QCS_SERVICE_CRN`. Keep every secret in `user_required`, or the site's value reaches jobs when a user leaves it out.
 - For `ibm-quantum-system`, `IAM_APIKEY` and `SERVICE_CRN` are required when a handle is created, so the site still needs its own key in `qrmi_config.json` for status().
 - The `type` in the user's file must match the site definition. QRMI drops keys that do not belong to the type, so a mismatch is reported as such.
 - The file is read in async_prerun (outside the job lock), through an open file descriptor that is checked: symlinks, the wrong owner and group/other-writable files are refused. Its content is never logged.

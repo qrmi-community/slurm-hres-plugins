@@ -71,7 +71,8 @@ User credentials (user_credentials = "required", the default)
     never used for jobs and never reach the nodes; the site key is only
     used for status(). Keep every secret in user_required.
   * The other user_keys are optional: the user's value if the file has
-    one, the site's value otherwise (e.g. the service CRN).
+    one, the site's value otherwise (e.g. the service CRN). An empty value
+    ("") counts as not set.
   * The file is read in async_prerun (not under the job lock) through an
     open file descriptor: it must be a regular file, not a symlink, owned
     by the job's user and not writable by group or others. Its content is
@@ -544,7 +545,7 @@ local function load_user_env(config, hres_name, uid, scratch, name)
             )
     end
     local allowed, required = user_keys(config, def)
-    local env, ignored = {}, {}
+    local env, ignored, empty = {}, {}, {}
     local allow = {}
     for _, k in ipairs(allowed) do
         allow[k] = true
@@ -554,19 +555,29 @@ local function load_user_env(config, hres_name, uid, scratch, name)
             if tostring(v):find("[\r\n]") then
                 return nil, path .. ": " .. k .. " contains a newline"
             end
-            env[k] = v
+            -- An empty value counts as not set, as in the TaskProlog: an
+            -- optional key then keeps the site's value on both sides.
+            if v ~= "" then
+                env[k] = v
+            else
+                empty[#empty + 1] = k
+            end
         else
             ignored[#ignored + 1] = k
         end
     end
     for _, k in ipairs(required) do
         if not env[k] or env[k] == "" then
-            return nil, path .. " lacks " .. k .. " for " .. def.name
+            return nil, path .. " lacks or has an empty " .. k .. " for " .. def.name
         end
     end
     if #ignored > 0 then
         table.sort(ignored)
         log("%s: ignored keys not allowed for users in %s: %s", def.name, path, table.concat(ignored, ","))
+    end
+    if #empty > 0 then
+        table.sort(empty)
+        log("%s: empty keys in %s, the site's values are used: %s", def.name, path, table.concat(empty, ","))
     end
     return env
 end
