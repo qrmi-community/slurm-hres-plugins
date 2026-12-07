@@ -59,7 +59,7 @@ One file per user, in the same format as `qrmi_config.json`. Only the keys in `u
       "name": "ab_emu_1q_lescanne_2020",
       "type": "alice-bob-felis",
       "environment": {
-        "QRMI_AB_FELIS_API_KEY": "<Alice & Bob API key used to check each backend's status>"
+        "QRMI_AB_FELIS_API_KEY": "<Alice & Bob API key used for this user>"
       }
     }
   ]
