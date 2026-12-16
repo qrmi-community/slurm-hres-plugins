@@ -1,7 +1,7 @@
 # QRMI plugin for Slurm HRES
 
-Last updated: 2026-12-02
-Targets: slurm-26-11-0-1, QRMI 0.28.1 (main)
+Last updated: 2026-12-16
+Targets: slurm-26-11-1-1, QRMI 0.29.0 (main)
 
 [![License](https://img.shields.io/github/license/qrmi-community/slurm-hres-plugins.svg?)](./LICENSE)
 [![Current Release](https://img.shields.io/github/release/qrmi-community/slurm-hres-plugins.svg?)](https://github.com/qrmi-community/slurm-hres-plugins/releases)
@@ -28,6 +28,17 @@ It is intended as a reference implementation for integrating quantum resources w
 
 Requirements: Slurm 26-11-0-1 or later (HRES with hres/lua), QRMI 0.26.4 or later, Lua 5.4.
 
+#### Test History
+
+| date | SLURM version | QRMI version |
+| ---- | ---- | ---- |
+| 2026-12-16 | 26-11-1-1 | 0.29.0 |
+| 2026-12-06 | 26-11-0-1 | 0.28.3 |
+| 2026-12-02 | 26-11-0-1 | 0.28.1 |
+| 2026-11-25 | 26-11-0-1 | 0.28.0 |
+| 2026-11-19 | 26-11-0-0rc2 | 0.27.1 |
+| 2026-11-17 | 26-11-0-0rc2 | 0.27.0 |
+| 2026-11-16 | 26-11-0-0rc1 | 0.26.6 |
 
 ## Contents
 
