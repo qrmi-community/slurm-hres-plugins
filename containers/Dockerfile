@@ -74,7 +74,7 @@ RUN set -ex \
     && chmod +x /usr/local/bin/gosu \
     && gosu nobody true
 
-ARG OPENPMIx_VERSION=4.1.3
+ARG OPENPMIx_VERSION=5.0.12
 
 RUN set -euxp pipefail \
     && wget -nv -O pmix-${OPENPMIx_VERSION}.tar.gz https://github.com/openpmix/openpmix/releases/download/v${OPENPMIx_VERSION}/pmix-${OPENPMIx_VERSION}.tar.gz \
@@ -152,10 +152,10 @@ RUN set -ex \
 RUN mkdir -p -m 0700 /var/spool/slurmctld/hres_qrmi \
     && chown -R slurm:slurm /var/spool/slurmctld
 
-ARG OPENMPI_VERSION=4.1.8
+ARG OPENMPI_VERSION=5.0.11
 
 RUN set -euxp pipefail \
-    && wget -nv -O openmpi-${OPENMPI_VERSION}.tar.gz https://download.open-mpi.org/release/open-mpi/v4.1/openmpi-${OPENMPI_VERSION}.tar.gz \
+    && wget -nv -O openmpi-${OPENMPI_VERSION}.tar.gz https://download.open-mpi.org/release/open-mpi/v5.0/openmpi-${OPENMPI_VERSION}.tar.gz \
     && tar -xvf openmpi-${OPENMPI_VERSION}.tar.gz \
     && pushd openmpi-${OPENMPI_VERSION} \
     && ./configure --with-slurm --with-pmix="/usr/local/pmix-${OPENPMIx_VERSION}" --prefix="/usr/local/openmpi/${OPENMPI_VERSION}-pmix" \
