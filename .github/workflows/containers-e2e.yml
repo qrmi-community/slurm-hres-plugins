@@ -1,6 +1,8 @@
 ---
 # End-to-end test of the container cluster (containers/) with the QRMI HRES plugin.
-# - Builds every image of compose.yml + compose.ibm.yml with --no-cache and fails on any build error.
+# - Builds every image of compose.yml + compose.ibm.yml and fails on any build error: with --no-cache on
+#   the weekly run and (by default) on workflow_dispatch. A manual run with no_cache unchecked reuses the
+#   BuildKit layer cache in the GitHub Actions cache (containers/ci/compose.cache.yml).
 # - Starts the Slurm cluster together with the IBM Quantum System API simulator (qsa-sim) and RustFS (S3).
 # - Installs containers/ci/{resources.yaml,qrmi_config.json} and a per-user credential file for "user",
 #   so the HRES resource fake_brisbane (type ibm-quantum-system) runs on the simulator.
@@ -10,15 +12,10 @@
 name: Containers E2E
 
 on:
-  push:
-    branches: [ "main" ]
-    paths:
-      - "containers/**"
-      - ".github/workflows/containers-e2e.yml"
-  pull_request:
-    paths:
-      - "containers/**"
-      - ".github/workflows/containers-e2e.yml"
+  # Weekly, since the image builds Slurm's tag and QRMI main from source (and the run takes about
+  # an hour). Mondays 03:17 JST (Sunday 18:17 UTC). Scheduled runs use the default branch.
+  schedule:
+  - cron: '17 18 * * 0'
   workflow_dispatch:
     inputs:
       slurm_tag:
@@ -39,7 +36,7 @@ on:
         options: [ "executor", "sampler" ]
         default: "executor"
       no_cache:
-        description: "Build with --no-cache"
+        description: "Build with --no-cache (otherwise reuse the GitHub Actions layer cache)"
         type: boolean
         required: false
         default: true
@@ -52,10 +49,12 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  COMPOSE_FILE: compose.yml:compose.ibm.yml
+  COMPOSE_FILE: compose.yml:compose.ibm.yml:ci/compose.cache.yml
   QRMI_REF: ${{ inputs.qrmi_ref || 'main' }}
   QRMI_PYTHON: ${{ inputs.qrmi_python || 'qrmi[ibm]' }}
-  NO_CACHE: ${{ (github.event_name != 'workflow_dispatch' || inputs.no_cache) && '--no-cache' || '' }}
+  # --no-cache on the weekly run and on workflow_dispatch unless no_cache is unchecked.
+  # A cached build does not pick up new commits of QRMI_REF=main.
+  NO_CACHE: ${{ (github.event_name == 'schedule' || inputs.no_cache) && '--no-cache' || '' }}
   HRES_RESOURCE: fake_brisbane
   E2E_SAMPLER: ${{ inputs.sampler || 'executor' }}
   JOB_USER: user
@@ -88,10 +87,15 @@ jobs:
         INPUT_SLURM_TAG: ${{ inputs.slurm_tag }}
       run: echo "SLURM_TAG=$INPUT_SLURM_TAG" >> "$GITHUB_ENV"
 
+    # A docker-container builder (can export cache) and the runtime token the gha cache backend needs.
+    - uses: docker/setup-buildx-action@v3
+    - uses: crazy-max/ghaction-github-runtime@v3
+
     - name: Show versions and compose config
       run: |
         docker version
         docker compose version
+        docker buildx ls
         cat .env
         echo "SLURM_TAG override: ${SLURM_TAG:-<none>}  QRMI_REF: $QRMI_REF  NO_CACHE: ${NO_CACHE:-<off>}"
         docker compose config --quiet

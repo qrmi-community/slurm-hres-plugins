@@ -1,0 +1,17 @@
+# CI only (.github/workflows/containers-e2e.yml): BuildKit layer cache in the GitHub Actions cache.
+# Every run writes the cache (also with --no-cache, which only skips reading it), so the weekly
+# build refreshes it and a manual run with no_cache unchecked reuses it.
+# mode=min is enough: both images are single-stage builds.
+services:
+  slurmdbd:
+    build:
+      cache_from:
+        - type=gha,scope=slurm-docker-cluster
+      cache_to:
+        - type=gha,scope=slurm-docker-cluster,mode=min
+  qsa-sim:
+    build:
+      cache_from:
+        - type=gha,scope=qsa-sim
+      cache_to:
+        - type=gha,scope=qsa-sim,mode=min
