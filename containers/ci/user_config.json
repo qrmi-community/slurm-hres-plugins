@@ -1,0 +1,14 @@
+{
+  "resources": [
+    {
+      "name": "fake_brisbane",
+      "type": "ibm-quantum-system",
+      "environment": {
+        "QRMI_IBM_QS_IAM_APIKEY": "sc26apikey",
+        "QRMI_IBM_QS_SERVICE_CRN": "crn:v1:local:sc26",
+        "QRMI_IBM_QS_AWS_ACCESS_KEY_ID": "sc26access",
+        "QRMI_IBM_QS_AWS_SECRET_ACCESS_KEY": "sc26secret"
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "resources": [
+    {
+      "name": "fake_brisbane",
+      "type": "ibm-quantum-system",
+      "environment": {
+        "QRMI_IBM_QS_ENDPOINT": "http://qsa-sim:8290",
+        "QRMI_IBM_QS_IAM_ENDPOINT": "http://qsa-sim:8290",
+        "QRMI_IBM_QS_IAM_APIKEY": "sc26apikey",
+        "QRMI_IBM_QS_SERVICE_CRN": "crn:v1:local:sc26",
+        "QRMI_IBM_QS_S3_ENDPOINT": "http://rustfs:9000",
+        "QRMI_IBM_QS_S3_BUCKET": "sc26",
+        "QRMI_IBM_QS_S3_REGION": "us-east-1"
+      }
+    }
+  ]
+}
