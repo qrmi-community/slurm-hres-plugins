@@ -15,8 +15,9 @@ x-ping: &ping
 services:
   qsa-sim:
     <<: *ping
-    image: localhost/qsa-sim:0d547e7
-    build: https://github.com/qrmi-community/simulated_quantum_resource.git#0d547e7d329b8bd3315392e9117f116dc1661ddd
+    # qsa-sim 0.4.5 (tag 0.4.5 = commit 50574d4358c97e39c3598b237a6cf28250e724ed)
+    image: localhost/qsa-sim:0.4.5
+    build: https://github.com/qrmi-community/simulated_quantum_resource.git#0.4.5
     hostname: qsa-sim
     container_name: qsa-sim
     environment:

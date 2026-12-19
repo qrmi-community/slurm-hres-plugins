@@ -1,0 +1,30 @@
+# resources.yaml for the containers E2E workflow (.github/workflows/containers-e2e.yml)
+#
+# One IBM Quantum System backend, fake_brisbane, served by the local simulator
+# (qsa-sim in compose.ibm.yml). Per-user credentials are on: the API key, CRN
+# and S3 keys come from /qrmi-creds/<user>/config.json (ci/user_config.json).
+---
+- resource: fake_brisbane
+  mode: MODE_1
+  disable_hres: false
+  plugin:
+    type: hres/lua
+    config:
+      - name: path
+        value: /etc/slurm/qrmi_hres.lua
+      - name: qrmi_config
+        value: /etc/slurm/qrmi_config.json
+      - name: user_config
+        value: /qrmi-creds/%u/config.json
+      - name: user_keys
+        value: QRMI_IBM_QS_IAM_APIKEY,QRMI_IBM_QS_SERVICE_CRN,QRMI_IBM_QS_AWS_ACCESS_KEY_ID,QRMI_IBM_QS_AWS_SECRET_ACCESS_KEY
+      - name: user_required
+        value: QRMI_IBM_QS_IAM_APIKEY,QRMI_IBM_QS_SERVICE_CRN,QRMI_IBM_QS_AWS_ACCESS_KEY_ID,QRMI_IBM_QS_AWS_SECRET_ACCESS_KEY
+    maintenance_cycle: 10
+    maintenance_timeout: 10
+  layers:
+    - layer_name: all
+      nodes:
+        - "c[1-2]"
+      count: 1
+      disable_layer: false

@@ -1,0 +1,254 @@
+---
+# End-to-end test of the container cluster (containers/) with the QRMI HRES plugin.
+# - Builds every image of compose.yml + compose.ibm.yml and fails on any build error: with --no-cache on
+#   the weekly run and (by default) on workflow_dispatch. A manual run with no_cache unchecked reuses the
+#   BuildKit layer cache in the GitHub Actions cache (containers/ci/compose.cache.yml).
+# - Starts the Slurm cluster together with the IBM Quantum System API simulator (qsa-sim) and RustFS (S3).
+# - Installs containers/ci/{resources.yaml,qrmi_config.json} and a per-user credential file for "user",
+#   so the HRES resource fake_brisbane (type ibm-quantum-system) runs on the simulator.
+# - Submits containers/ci/test.fake_brisbane.slurm as "user" and checks that the job completes, that the
+#   plugin acquired and released the backend, and that the Bell-circuit check printed "E2E RESULT: PASS".
+
+name: Containers E2E
+
+on:
+  # Weekly, since the image builds Slurm's tag and QRMI main from source (and the run takes about
+  # an hour). Mondays 03:17 JST (Sunday 18:17 UTC). Scheduled runs use the default branch.
+  schedule:
+  - cron: '17 18 * * 0'
+  workflow_dispatch:
+    inputs:
+      slurm_tag:
+        description: "Slurm git tag (SLURM_TAG). Empty = value in containers/.env"
+        required: false
+        default: ""
+      qrmi_ref:
+        description: "QRMI git ref built into the image (Dockerfile QRMI_REF)"
+        required: false
+        default: "main"
+      qrmi_python:
+        description: "pip requirement for the QRMI Python package used by the test job"
+        required: false
+        default: "qrmi[ibm]"
+      sampler:
+        description: "Sampler used by the test job"
+        type: choice
+        options: [ "executor", "sampler" ]
+        default: "executor"
+      no_cache:
+        description: "Build with --no-cache (otherwise reuse the GitHub Actions layer cache)"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.repository }}-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE_FILE: compose.yml:compose.ibm.yml:ci/compose.cache.yml
+  QRMI_REF: ${{ inputs.qrmi_ref || 'main' }}
+  QRMI_PYTHON: ${{ inputs.qrmi_python || 'qrmi[ibm]' }}
+  # --no-cache on the weekly run and on workflow_dispatch unless no_cache is unchecked.
+  # A cached build does not pick up new commits of QRMI_REF=main.
+  NO_CACHE: ${{ (github.event_name == 'schedule' || inputs.no_cache) && '--no-cache' || '' }}
+  HRES_RESOURCE: fake_brisbane
+  E2E_SAMPLER: ${{ inputs.sampler || 'executor' }}
+  JOB_USER: user
+
+jobs:
+  slurm-hres-ibm-quantum-system:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+        working-directory: containers
+    steps:
+    - uses: actions/checkout@v4
+
+    # The build compiles Slurm, OpenPMIx, Open MPI and QRMI from source, and qsa-sim pulls Qiskit Aer.
+    # Deleting the preinstalled SDKs (Android alone is many small files) can take several minutes,
+    # so it runs in the background while the images build.
+    - name: Free disk space
+      timeout-minutes: 2
+      working-directory: .
+      run: |
+        df -h /
+        sudo nohup rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+          /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
+
+    - name: Set Slurm tag
+      if: ${{ inputs.slurm_tag }}
+      env:
+        INPUT_SLURM_TAG: ${{ inputs.slurm_tag }}
+      run: echo "SLURM_TAG=$INPUT_SLURM_TAG" >> "$GITHUB_ENV"
+
+    # A docker-container builder (can export cache) and the runtime token the gha cache backend needs.
+    - uses: docker/setup-buildx-action@v3
+    - uses: crazy-max/ghaction-github-runtime@v3
+
+    - name: Show versions and compose config
+      run: |
+        docker version
+        docker compose version
+        docker buildx ls
+        cat .env
+        echo "SLURM_TAG override: ${SLURM_TAG:-<none>}  QRMI_REF: $QRMI_REF  NO_CACHE: ${NO_CACHE:-<off>}"
+        docker compose config --quiet
+
+    - name: Build images (docker compose build ${{ env.NO_CACHE }})
+      timeout-minutes: 120
+      run: |
+        df -h /
+        docker compose build ${NO_CACHE:+"$NO_CACHE"} --progress plain --build-arg QRMI_REF="$QRMI_REF"
+
+    - name: Start cluster and IBM Quantum System simulator
+      run: |
+        # ./shared is bind-mounted; let the job user (uid 1000) write the venv and job output there.
+        chmod 0777 shared
+        mkdir -p shared/ci
+        cp ci/test.fake_brisbane.slurm ci/test_sampler.py shared/ci/
+        chmod -R a+rwX shared/ci
+        docker compose up -d
+        docker compose ps -a
+
+    - name: Wait for Slurm and the simulator
+      timeout-minutes: 10
+      run: |
+        until grep -q UP <<< "$(docker exec login scontrol ping 2>/dev/null)"; do echo "waiting for slurmctld"; sleep 5; done
+        until [ "$(docker exec login sinfo -h -N -o '%t' | grep -cx idle)" = 2 ]; do
+          docker exec login sinfo -N || true; sleep 5
+        done
+        test "$(docker inspect -f '{{.State.ExitCode}}' "$(docker compose ps -aq createbuckets)")" = 0
+        until docker exec login curl -sf http://qsa-sim:8290/version; do echo "waiting for qsa-sim"; sleep 5; done
+        echo
+        docker exec login curl -sf -o /dev/null http://rustfs:9000/health/ready && echo "rustfs ready"
+
+    - name: Install QRMI HRES configuration
+      run: |
+        # Site definitions and HRES resources: /etc/slurm is the etc_slurm volume shared by all Slurm nodes.
+        for f in qrmi_config.json resources.yaml; do
+          docker exec -i slurmctld tee "/etc/slurm/$f" < "ci/$f" > /dev/null
+          docker exec slurmctld chown root:slurm "/etc/slurm/$f"
+          docker exec slurmctld chmod 640 "/etc/slurm/$f"
+        done
+        docker exec slurmctld ls -l /etc/slurm/qrmi_config.json /etc/slurm/resources.yaml
+
+        # Per-user credentials (README 0.2 and 0.3), on the qrmi_creds volume.
+        docker exec login env QRMI_USER_BASE=/qrmi-creds /usr/local/sbin/qrmi_user_dir.sh "$JOB_USER"
+        docker exec -i -u "$JOB_USER" login bash -c \
+          'umask 027; f=/qrmi-creds/$(id -un)/config.json; cat > "$f"; chmod 640 "$f"; ls -l "$f"' \
+          < ci/user_config.json
+        docker exec -u "$JOB_USER" login bash -c \
+          'jq ".resources[] | {name, type, keys: (.environment|keys)}" /qrmi-creds/$(id -un)/config.json'
+
+    - name: Restart Slurm daemons with HRES enabled
+      timeout-minutes: 10
+      run: |
+        docker compose restart slurmctld c1 c2
+        until grep -q UP <<< "$(docker exec login scontrol ping 2>/dev/null)"; do echo "waiting for slurmctld"; sleep 5; done
+        until docker exec slurmctld grep -q "hres_qrmi: $HRES_RESOURCE: QRMI resource" /var/log/slurm/slurmctld.log; do
+          if docker exec slurmctld grep -q "hres_qrmi: $HRES_RESOURCE: .*disabling the resource" /var/log/slurm/slurmctld.log; then
+            docker exec slurmctld grep hres_qrmi /var/log/slurm/slurmctld.log
+            echo "::error::qrmi_hres.lua disabled $HRES_RESOURCE"; exit 1
+          fi
+          echo "waiting for hres_qrmi to load $HRES_RESOURCE"; sleep 5
+        done
+        docker exec slurmctld grep "hres_qrmi: $HRES_RESOURCE: QRMI resource" /var/log/slurm/slurmctld.log
+        until [ "$(docker exec login sinfo -h -N -o '%t' | grep -cx idle)" = 2 ]; do
+          docker exec login sinfo -N || true; sleep 5
+        done
+
+    - name: Create Python environment for the job
+      timeout-minutes: 15
+      run: |
+        docker exec -u "$JOB_USER" -e QRMI_PYTHON login bash -c '
+          set -e
+          python3.12 -m venv /shared/pyenv
+          /shared/pyenv/bin/pip install -q --upgrade pip
+          /shared/pyenv/bin/pip install -q "$QRMI_PYTHON"
+          /shared/pyenv/bin/pip list | grep -Ei "^(qrmi|qiskit)"'
+
+    - name: Run test job
+      timeout-minutes: 20
+      run: |
+        jobid=$(docker exec -u "$JOB_USER" -w /shared/ci -e E2E_SAMPLER login \
+          sbatch --parsable --output=/shared/ci/%x-%j.out test.fake_brisbane.slurm)
+        echo "JOBID=$jobid" >> "$GITHUB_ENV"
+        echo "Submitted job $jobid"
+
+        deadline=$((SECONDS + 900))
+        while :; do
+          line=$(docker exec login squeue -h -t all -j "$jobid" -o '%T|%r' 2>/dev/null || true)
+          echo "$(date +%T) $line"
+          state=${line%%|*}
+          case "$state" in
+            COMPLETED|FAILED|CANCELLED*|TIMEOUT|NODE_FAIL|OUT_OF_MEMORY|PREEMPTED|BOOT_FAIL|DEADLINE) break ;;
+          esac
+          case "$line" in
+            *hres_qrmi:*|*JobHeld*|*HRESDisabled*)
+              docker exec login scontrol show job "$jobid"
+              echo "::error::job $jobid is blocked: $line"; exit 1 ;;
+          esac
+          if [ "$SECONDS" -ge "$deadline" ]; then
+            docker exec login scontrol show job "$jobid"
+            docker exec login scancel "$jobid" || true
+            echo "::error::job $jobid did not finish in time"; exit 1
+          fi
+          sleep 10
+        done
+
+        docker exec login scontrol show job "$jobid"
+        out="shared/ci/hres-e2e-fake_brisbane-$jobid.out"
+        echo "----- $out -----"; cat "$out" || true; echo "-----"
+
+        test "$state" = COMPLETED || { echo "::error::job $jobid ended in state $state"; exit 1; }
+        grep -q "E2E RESULT: PASS" "$out" || { echo "::error::test did not report PASS"; exit 1; }
+
+    - name: Check acquire and release in slurmctld.log
+      timeout-minutes: 5
+      run: |
+        log=/var/log/slurm/slurmctld.log
+        docker exec slurmctld grep -q "hres_qrmi: JobId=$JOBID $HRES_RESOURCE: acquired" "$log" \
+          || { echo "::error::no acquire logged for job $JOBID"; exit 1; }
+        # Deferred release is done by maintenance (maintenance_cycle: 10 s).
+        until docker exec slurmctld grep -q "hres_qrmi: released $HRES_RESOURCE.$JOBID." "$log"; do
+          echo "waiting for the release of job $JOBID"; sleep 5
+        done
+        docker exec slurmctld grep -E "hres_qrmi: (JobId=$JOBID |released $HRES_RESOURCE.$JOBID\.)" "$log"
+
+    - name: Collect logs
+      if: always()
+      run: |
+        mkdir -p ../e2e-logs
+        docker compose ps -a > ../e2e-logs/compose-ps.txt 2>&1 || true
+        docker compose logs --no-color > ../e2e-logs/compose.log 2>&1 || true
+        docker cp slurmctld:/var/log/slurm/slurmctld.log ../e2e-logs/ 2>/dev/null || true
+        docker cp slurmdbd:/var/log/slurm/slurmdbd.log ../e2e-logs/ 2>/dev/null || true
+        for n in c1 c2; do docker cp "$n:/var/log/slurm/slurmd.log" "../e2e-logs/slurmd-$n.log" 2>/dev/null || true; done
+        cp shared/ci/*.out ../e2e-logs/ 2>/dev/null || true
+
+    - name: Show logs
+      if: failure()
+      working-directory: e2e-logs
+      run: |
+        cat compose-ps.txt || true
+        echo "===== slurmctld.log (hres_qrmi / errors)"; grep -Ei "hres|qrmi|error|fatal" slurmctld.log | tail -n 200 || true
+        for f in slurmd-c1.log slurmd-c2.log; do echo "===== $f"; tail -n 100 "$f" || true; done
+        echo "===== qsa-sim / rustfs / createbuckets"; grep -E "^(qsa-sim|rustfs|createbuckets)" compose.log | tail -n 200 || true
+
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: containers-e2e-logs
+        path: e2e-logs/
+        if-no-files-found: ignore
+        retention-days: 7
+
+    - name: Tear down
+      if: always()
+      run: docker compose down -v --remove-orphans || true
