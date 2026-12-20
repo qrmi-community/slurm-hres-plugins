@@ -523,6 +523,8 @@ local function load_user_env(config, hres_name, uid, scratch, name)
     local udef, uerr = def_from_file(config, scratch, def.name)
     os.remove(scratch)
     if not udef then
+        -- def_from_file() returns an error message whenever udef is nil.
+        ---@diagnostic disable-next-line: need-check-nil
         if uerr:match("^no entry") then
             return nil, path .. " has no entry for " .. def.name
         end
@@ -1014,6 +1016,8 @@ function hres_controller_job_async_prerun(ctx, job, prep)
         local fpath = credfail_path(ctx.config, ctx.name, job.user_id)
         if not user_env then
             log_err("JobId=%d %s: user credentials: %s", job.job_id, ctx.name, uerr)
+            -- load_user_env() returns an error message whenever user_env is nil.
+            ---@diagnostic disable-next-line: need-check-nil
             write_file(fpath, string.format("time=%d\nmsg=%s\n", os.time(), (uerr:gsub("\n", " "))))
             -- Slurm requeues the job; prerun keeps it pending for
             -- cred_retry seconds so it does not loop.
