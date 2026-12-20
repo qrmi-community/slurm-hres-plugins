@@ -68,7 +68,7 @@ jobs:
         shell: bash
         working-directory: containers
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     # The build compiles Slurm, OpenPMIx, Open MPI and QRMI from source, and qsa-sim pulls Qiskit Aer.
     # Deleting the preinstalled SDKs (Android alone is many small files) can take several minutes,
@@ -88,8 +88,8 @@ jobs:
       run: echo "SLURM_TAG=$INPUT_SLURM_TAG" >> "$GITHUB_ENV"
 
     # A docker-container builder (can export cache) and the runtime token the gha cache backend needs.
-    - uses: docker/setup-buildx-action@v3
-    - uses: crazy-max/ghaction-github-runtime@v3
+    - uses: docker/setup-buildx-action@v4
+    - uses: crazy-max/ghaction-github-runtime@v4
 
     - name: Show versions and compose config
       run: |
@@ -241,7 +241,7 @@ jobs:
         for f in slurmd-c1.log slurmd-c2.log; do echo "===== $f"; tail -n 100 "$f" || true; done
         echo "===== qsa-sim / rustfs / createbuckets"; grep -E "^(qsa-sim|rustfs|createbuckets)" compose.log | tail -n 200 || true
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       if: always()
       with:
         name: containers-e2e-logs
