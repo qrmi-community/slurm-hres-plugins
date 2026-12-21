@@ -38,6 +38,41 @@ jobs:
           "$RUNNER_TEMP/luals/bin/lua-language-server" --version
           "$RUNNER_TEMP/luals/bin/lua-language-server" --check=. --checklevel=Warning
 
+  # The same static checks for older Lua versions a site's Slurm may be built against.
+  # Lua 5.4 (the containers' version) is checked by the lua job above.
+  lua-compat:
+    name: lua-compat (Lua ${{ matrix.lua }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lua: "5.2"
+            std: lua52
+          - lua: "5.3"
+            std: lua53
+    steps:
+      - uses: actions/checkout@v7
+
+      # --std overrides std = "lua54" in .luacheckrc: flags names missing from that version.
+      - name: luacheck (std ${{ matrix.std }})
+        uses: lunarmodules/luacheck@v1
+        with:
+          args: --std ${{ matrix.std }} containers/ containers/job_submit_qrmi.lua.example
+
+      # .luarc.json with runtime.version replaced: flags grammar and library calls missing from that version.
+      - name: lua-language-server --check (Lua ${{ matrix.lua }})
+        env:
+          LUALS_VERSION: "3.19.4"
+          LUA_VERSION: ${{ matrix.lua }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/luals"
+          curl -sSfL "https://github.com/LuaLS/lua-language-server/releases/download/${LUALS_VERSION}/lua-language-server-${LUALS_VERSION}-linux-x64.tar.gz" \
+            | tar xz -C "$RUNNER_TEMP/luals"
+          jq --arg v "Lua $LUA_VERSION" '."runtime.version" = $v' .luarc.json > "$RUNNER_TEMP/luarc.json"
+          jq -r '."runtime.version"' "$RUNNER_TEMP/luarc.json"
+          "$RUNNER_TEMP/luals/bin/lua-language-server" --check=. --configpath="$RUNNER_TEMP/luarc.json" --checklevel=Warning
+
   shell:
     runs-on: ubuntu-latest
     steps:
