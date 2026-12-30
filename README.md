@@ -1,12 +1,12 @@
 # QRMI plugin for Slurm HRES
 
-Last updated: 2026-12-16
-Targets: slurm-26-11-1-1, QRMI 0.29.0 (main)
+Last updated: 2026-12-30
+Targets: slurm-26-11-2-1, QRMI 0.29.3 (main)
 
 [![License](https://img.shields.io/github/license/qrmi-community/slurm-hres-plugins.svg?)](./LICENSE)
 [![Current Release](https://img.shields.io/github/release/qrmi-community/slurm-hres-plugins.svg?)](https://github.com/qrmi-community/slurm-hres-plugins/releases)
 ![Platform](https://img.shields.io/badge/%F0%9F%92%BB_Platform-Linux-blue)
-[![Lua 5.4+](https://img.shields.io/badge/lua-5.4%2B-blue.svg?logo=lua&logoColor=white)](https://www.lua.org/manual/5.4/)
+[![Lua 5.2+](https://img.shields.io/badge/lua-5.2%2B-blue.svg?logo=lua&logoColor=white)](https://www.lua.org/manual/5.2/)
 [![DOI](https://zenodo.org/badge/1430845288.svg)](https://doi.org/10.5281/zenodo.24286253)
 
 QRMI plugin for Slurm HRES lets the Slurm workload manager schedule quantum processors (QPUs) alongside CPUs and GPUs. It is a plugin for the Hierarchical Resources (HRES) interface of Slurm (hres/lua, introduced in Slurm 26.11 and currently in RC1), built on QRMI, the Quantum Resource Management Interface.
