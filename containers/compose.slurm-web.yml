@@ -9,7 +9,7 @@
 # The images are published for linux/amd64 only. On Apple silicon they run under
 # emulation; to build native images instead, replace "image:" in both services with
 #   build:
-#     context: https://github.com/rackslab/Slurm-web.git#v7.0.0
+#     context: https://github.com/rackslab/Slurm-web.git#v8.0.0
 #     dockerfile: containers/Dockerfile
 #     target: agent        # or gateway
 # and remove "platform:".
@@ -19,7 +19,7 @@ services:
   #  - slurmrestd.key: copy of the Slurm JWT key (agent signs tokens for slurmrestd)
   #  - jwt.key, session.key: Slurm-web's own keys (agent <-> gateway, UI sessions)
   slurm-web-init:
-    image: ghcr.io/rackslab/slurm-web-gateway:7.0.0
+    image: ghcr.io/rackslab/slurm-web-gateway:8.0.0
     platform: linux/amd64
     container_name: slurm-web-init
     user: "0:0"
@@ -42,7 +42,7 @@ services:
       - slurm-network
 
   slurm-web-agent:
-    image: ghcr.io/rackslab/slurm-web-agent:7.0.0
+    image: ghcr.io/rackslab/slurm-web-agent:8.0.0
     platform: linux/amd64
     container_name: slurm-web-agent
     hostname: slurm-web-agent
@@ -62,7 +62,7 @@ services:
       - slurm-network
 
   slurm-web-gateway:
-    image: ghcr.io/rackslab/slurm-web-gateway:7.0.0
+    image: ghcr.io/rackslab/slurm-web-gateway:8.0.0
     platform: linux/amd64
     container_name: slurm-web-gateway
     hostname: slurm-web-gateway
