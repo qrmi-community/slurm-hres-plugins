@@ -1,7 +1,7 @@
 # QRMI plugin for Slurm HRES
 
-Last updated: 2026-12-30
-Targets: slurm-26-11-2-1, QRMI 0.29.3 (main)
+Last updated: 2026-12-31
+Targets: slurm-26-11-2-1, QRMI 0.29.4 (main)
 
 [![License](https://img.shields.io/github/license/qrmi-community/slurm-hres-plugins.svg?)](./LICENSE)
 [![Current Release](https://img.shields.io/github/release/qrmi-community/slurm-hres-plugins.svg?)](https://github.com/qrmi-community/slurm-hres-plugins/releases)
@@ -32,6 +32,7 @@ Requirements: Slurm 26-11-0-1 or later (HRES with hres/lua), QRMI 0.26.4 or late
 
 | date | SLURM version | QRMI version |
 | ---- | ---- | ---- |
+| 2026-12-31 | 26-11-2-1 | 0.29.4 |
 | 2026-12-30 | 26-11-2-1 | 0.29.3 |
 | 2026-12-16 | 26-11-1-1 | 0.29.0 |
 | 2026-12-06 | 26-11-0-1 | 0.28.3 |
